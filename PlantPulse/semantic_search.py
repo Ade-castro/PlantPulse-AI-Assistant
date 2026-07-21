@@ -1,49 +1,58 @@
-print("NEW VERSION LOADED")
-
-import os
-
-# for debugging pgvector query issues
-print("PGHOST=", os.environ.get("PGHOST", "localhost"))
+from __future__ import annotations
 
 import psycopg2
-
 from sentence_transformers import SentenceTransformer
 
-model = SentenceTransformer("all-MiniLM-L6-v2")
 
-query = "plants that need indirect sunlight"
-query_embedding = model.encode(query).tolist()
+def semantic_search(query: str, top_k: int = 5):
+    # Connection settings must match your other scripts
+    conn = psycopg2.connect(
+        host="localhost",
+        port=5434,
+        database="plantsdb",
+        user="postgres",
+        password="postgres",
+    )
 
-query_vector = "[" + ",".join(map(str, query_embedding)) + "]"
-print("Query embedding dim:", len(query_embedding))
+    try:
+        cur = conn.cursor()
 
-conn = psycopg2.connect(
+        model = SentenceTransformer("all-MiniLM-L6-v2")
+        query_embedding = model.encode(query).tolist()
 
-    host="localhost",
-    port=5434,
-    database="plantsdb",
-    user="postgres",
-    password="postgres"
-)
+        # Your DB column is pgvector vector(384), so use vector(384) casting.
+        dim = 384
 
-cur = conn.cursor()
+        cur.execute(
+            f"""
+            SELECT
+                id,
+                plant_name,
+                chunk_text,
+                (embedding <=> %s::vector({dim})) AS distance
+            FROM plant_knowledge
+            WHERE embedding IS NOT NULL
+            ORDER BY embedding <=> %s::vector({dim})
+            LIMIT %s;
+            """,
+            (query_embedding, query_embedding, top_k),
+        )
 
-cur.execute("""
-    SELECT plant_name, chunk_text, embedding <=> %s::vector AS distance
-    FROM plant_knowledge
-    WHERE embedding IS NOT NULL
-    ORDER BY embedding <=> %s::vector
-    LIMIT 5;
-""", (query_vector, query_vector))
+        rows = cur.fetchall()
+        return rows
 
-rows = cur.fetchall()
+    finally:
+        conn.close()
 
-print("RESULTS FOUND:", len(rows))
 
-for row in rows:
-    print("\nPlant:", row[0])
-    print("Distance:", row[2])
-    print("Text:", row[1])
+if __name__ == "__main__":
+    query = "plants that need indirect sunlight"
+    results = semantic_search(query, top_k=5)
 
-cur.close()
-conn.close()
+    print(f"Query: {query}")
+    print(f"RESULTS FOUND: {len(results)}")
+
+    for i, (row_id, plant_name, chunk_text, distance) in enumerate(results, start=1):
+        print(f"\n{i}. id={row_id} plant_name={plant_name} distance={distance:.6f}")
+        print(f"   {chunk_text}")
+
