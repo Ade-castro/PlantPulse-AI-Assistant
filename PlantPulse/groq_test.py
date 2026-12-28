@@ -1,10 +1,12 @@
 print("STARTING GROQ TEST")
 
+import os
+
 from groq import Groq
 
-# Paste your NEW Groq API key below
+# Set GROQ_API_KEY in your environment first
 client = Groq(
-    api_key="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"
+    api_key=os.environ["GROQ_API_KEY"]
 )
 
 print("CLIENT CREATED")
