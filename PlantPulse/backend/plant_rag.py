@@ -1,8 +1,10 @@
+import os
+
 from groq import Groq
 import psycopg2
 from sentence_transformers import SentenceTransformer
 
-GROQ_API_KEY = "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"
+GROQ_API_KEY = os.environ["GROQ_API_KEY"]
 
 model = SentenceTransformer("all-MiniLM-L6-v2")
 client = Groq(api_key=GROQ_API_KEY)
